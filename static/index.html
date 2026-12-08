@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Studio Calendar</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <!-- Lets the page run as a Telegram Mini App when opened from the bot's Calendar button -->
+  <script src="https://telegram.org/js/telegram-web-app.js" async></script>
+</head>
+<body>
+  <!-- Sign-in / first-run setup -->
+  <div id="gate" class="gate" hidden>
+    <form id="gate-form" class="gate-card">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <h1 id="gate-title">Sign in</h1>
+      <p id="gate-sub" class="muted">Enter the studio password.</p>
+      <label id="gate-name-row" hidden>Studio name
+        <input id="gate-name" autocomplete="organization" placeholder="e.g. Ragan Photography">
+      </label>
+      <label>Password
+        <input id="gate-pw" type="password" autocomplete="current-password" required minlength="8">
+      </label>
+      <p id="gate-err" class="error" hidden></p>
+      <button class="btn primary wide" type="submit" id="gate-btn">Sign in</button>
+      <p class="muted small">Team members: open the calendar from the <b>Calendar</b> button in the studio's Telegram bot.</p>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <span id="studio-name">Studio</span>
+      </div>
+      <div class="month-nav">
+        <button class="icon-btn" id="prev" aria-label="Previous month">‹</button>
+        <h1 id="month-title">Month</h1>
+        <button class="icon-btn" id="next" aria-label="Next month">›</button>
+        <button class="btn ghost small" id="today-btn">Today</button>
+      </div>
+      <div class="top-actions">
+        <div class="search">
+          <input id="search" type="search" placeholder="Search clients, notes…" autocomplete="off">
+          <div id="search-results" class="search-results" hidden></div>
+        </div>
+        <button class="btn primary" id="new-btn"><span aria-hidden="true">＋</span> New shoot</button>
+        <button class="icon-btn" id="menu-btn" aria-label="Menu" aria-haspopup="true">☰</button>
+        <div id="menu" class="menu" hidden>
+          <div class="menu-who" id="who"></div>
+          <button data-act="time">Hours &amp; miles</button>
+          <button data-act="clients">Clients</button>
+          <button data-act="settings" id="settings-item">Settings</button>
+          <button data-act="logout" id="logout-item">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="cal-wrap" aria-label="Calendar">
+        <div class="weekdays" id="weekdays"></div>
+        <div class="grid" id="grid"></div>
+        <div id="day-sheet" class="day-sheet" hidden></div>
+      </section>
+
+      <aside class="side">
+        <section class="panel">
+          <h2>This month</h2>
+          <div class="stats" id="stats"></div>
+        </section>
+        <section class="panel">
+          <h2>Show</h2>
+          <div class="legend" id="legend"></div>
+        </section>
+        <section class="panel">
+          <h2>Next 7 days</h2>
+          <ul class="list" id="upcoming"></ul>
+        </section>
+        <section class="panel">
+          <h2>Recent activity <span class="live" id="live" title="Live updates">●</span></h2>
+          <ul class="activity" id="activity"></ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Booking editor -->
+  <dialog id="booking-dlg" class="dlg">
+    <form id="booking-form" method="dialog">
+      <header class="dlg-head">
+        <h2 id="booking-title">New shoot</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="dlg-body">
+        <div class="status-pick" id="status-pick" role="radiogroup" aria-label="Status"></div>
+
+        <div class="row">
+          <label class="grow">Client
+            <input name="client_name" list="client-list" required placeholder="Client name" autocomplete="off">
+          </label>
+          <label>Shoot type
+            <select name="shoot_type" id="type-select"></select>
+          </label>
+        </div>
+        <div class="row" id="new-client-row" hidden>
+          <label class="grow">Phone <input name="client_phone" type="tel" placeholder="(optional)"></label>
+          <label class="grow">Email <input name="client_email" type="email" placeholder="(optional)"></label>
+        </div>
+        <div class="row">
+          <label>Date <input name="date" type="date" required></label>
+          <label>Start <input name="start_time" type="time"></label>
+          <label>Length
+            <select name="duration_min">
+              <option value="30">30 min</option><option value="60">1 hr</option>
+              <option value="90">1.5 hr</option><option value="120">2 hr</option>
+              <option value="180">3 hr</option><option value="240">4 hr</option>
+              <option value="360">6 hr</option><option value="480">8 hr</option>
+              <option value="600">10 hr</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="grow">Location <input name="location" placeholder="Studio, park, venue…"></label>
+          <label class="grow">Title <input name="title" placeholder="(optional) e.g. Fall minis"></label>
+        </div>
+        <div class="row">
+          <label>Price <input name="price" type="number" min="0" step="1" placeholder="0"></label>
+          <label>Deposit <input name="deposit" type="number" min="0" step="1" placeholder="0"></label>
+          <label class="check"><input name="deposit_paid" type="checkbox"> Deposit paid</label>
+        </div>
+        <label class="wants">What the client wants
+          <textarea name="requests" rows="3" placeholder="Shot list, looks, outfits, who's in the photos, props, mood, must-haves…"></textarea>
+        </label>
+        <label>Studio notes
+          <textarea name="notes" rows="2" placeholder="Internal notes (gear, reminders, contracts)"></textarea>
+        </label>
+        <div id="booking-time" class="booking-time" hidden></div>
+        <p class="error" id="booking-err" hidden></p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn danger ghost" id="delete-btn" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="save-btn">Save</button>
+      </footer>
+    </form>
+  </dialog>
+  <datalist id="client-list"></datalist>
+
+  <!-- Clients -->
+  <dialog id="clients-dlg" class="dlg wide">
+    <header class="dlg-head">
+      <h2>Clients</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="dlg-body split">
+      <div class="client-col">
+        <input id="client-filter" type="search" placeholder="Filter clients">
+        <ul class="client-list" id="client-items"></ul>
+      </div>
+      <div class="client-detail" id="client-detail">
+        <p class="muted">Pick a client to see their details and shoot history.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Settings (owner only) -->
+  <dialog id="settings-dlg" class="dlg wide">
+    <header class="dlg-head">
+      <h2>Settings</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="dlg-body" id="settings-body"></div>
+  </dialog>
+
+  <!-- Hours & mileage -->
+  <dialog id="time-dlg" class="dlg wide">
+    <header class="dlg-head">
+      <h2>Hours &amp; miles</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="dlg-body">
+      <div class="time-bar">
+        <div class="seg" role="group" aria-label="Period">
+          <button type="button" data-mode="week">Week</button>
+          <button type="button" data-mode="month">Month</button>
+        </div>
+        <button class="icon-btn" id="time-prev" aria-label="Previous period">‹</button>
+        <b id="time-range"></b>
+        <button class="icon-btn" id="time-next" aria-label="Next period">›</button>
+        <span class="spacer"></span>
+        <select id="time-worker" aria-label="Team member"></select>
+        <a class="btn small" id="time-csv" href="#" download>Download CSV</a>
+      </div>
+      <div id="time-summary"></div>
+
+      <form id="time-form" class="time-form">
+        <div class="bt-head" id="tf-title">Log time &amp; miles</div>
+        <div class="row">
+          <label id="tf-worker-row">Who <select name="worker_id"></select></label>
+          <label>Date <input name="date" type="date" required></label>
+          <label class="grow">Shoot <select name="booking_id" id="tf-booking"></select></label>
+        </div>
+        <div class="row">
+          <label>Hours <input name="hours" type="number" step="0.25" min="0" max="24" placeholder="0"></label>
+          <label>Miles to site <input name="miles_to" type="number" step="0.1" min="0" placeholder="0"></label>
+          <label>Miles back <input name="miles_from" type="number" step="0.1" min="0" placeholder="0"></label>
+          <label class="grow">Note <input name="note" placeholder="(optional)"></label>
+        </div>
+        <div class="row">
+          <button class="btn primary small" type="submit">Save entry</button>
+          <button class="btn ghost small" type="button" id="tf-cancel" hidden>Cancel edit</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table class="ttable">
+          <thead><tr>
+            <th>Date</th><th id="time-head-worker">Who</th><th>Shoot</th>
+            <th class="num">Hours</th><th class="num">Mi there</th><th class="num">Mi back</th><th class="num">Total mi</th><th></th>
+          </tr></thead>
+          <tbody id="time-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="/static/time.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
